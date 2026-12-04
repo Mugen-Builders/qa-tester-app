@@ -1,7 +1,7 @@
 # The sequencer variant
 
 qa-tester-app has a second build integrated with the [Cartesi sequencer](https://github.com/cartesi/sequencer)
-(`v0.1.0-alpha.10`) the way its `examples/canonical-app` is. The same engine (`libqatester`) runs
+(`v0.1.0-alpha.12`) the way its `examples/canonical-app` is. The same engine (`libqatester`) runs
 in two places:
 
 - **inside the machine** (`qa-tester-seq`, `cartesi-seq.toml`): the C++ driver owns the rollup
@@ -74,10 +74,10 @@ pytest tests/machine/test_seq_machine.py -v
 pytest tests/sequencer -v          # anvil + host sequencer + machine replay (below)
 ```
 
-Host prerequisites on top of [build.md](build.md): Rust 1.95.0 with the
+Host prerequisites on top of [build.md](build.md): Rust 1.99.0 with the
 `riscv64gc-unknown-linux-musl` target (`seq/rust-toolchain.toml`), `libclang-dev` (bindgen; or
 `LIBCLANG_PATH`), `cmake` and `build-essential` (the sequencer's SQLite and TLS crates).
-`cartesi build` cross-compiles the fold in the Dockerfile's `seq-rust` stage (`rust:1.95-bookworm`
+`cartesi build` cross-compiles the fold in the Dockerfile's `seq-rust` stage (`rust:1.99-bookworm`
 on the build platform), then links it with Alpine's riscv64 toolchain; `make seq-guest-lib` does the
 Rust half on the host. The `.cartesi/` directory holds one variant at a time (`make image` vs
 `make seq-image`); CI archives between builds.
@@ -145,9 +145,17 @@ from the genesis dump.
 export CARTESI_SEQUENCER_FEE_ORACLE_FIXED_LOG_GAS_PRICE=0           # devnet: a fixed fee oracle
 qa-tester-sequencer --state-file state setup --data-dir data --eth-rpc-url http://127.0.0.1:8545 \
     --chain-id 31337 --app-address $APP --batch-submitter-address $SEQUENCER
-qa-tester-sequencer run --http-addr 127.0.0.1:3000 --data-dir data --eth-rpc-url http://127.0.0.1:8545 \
-    --batch-submitter-private-key $SEQUENCER_KEY
+qa-tester-sequencer run --http-addr 127.0.0.1:3000 --internal-http-addr 127.0.0.1:3001 --data-dir data \
+    --eth-rpc-url http://127.0.0.1:8545 --batch-submitter-private-key $SEQUENCER_KEY
 ```
+
+Since sequencer `v0.1.0-alpha.11`, `setup` exits 20 (`DeploymentNotYetSafe`, retryable) until the
+application's deployment block is at or below the safe head, and `run` has two listeners: the
+public `--http-addr` serves only `POST /tx`, `GET /fee`, `/nonce` and `/domain`; `/readyz`,
+`/history` and `/finalized_state[/digest]` are on `--internal-http-addr` (default
+`127.0.0.1:3001`), which must not be exposed. A data directory created by an earlier sequencer
+cannot be reused (the schema is edited in place): rebuild it with `setup --recovery` from a
+`GET /finalized_snapshot`.
 
 Direct inputs are InputBox inputs and portal deposits as in [inputs.md](inputs.md); a user op is a
 JSON `POST /tx` signed with EIP-712 (`UserOp(uint32 nonce,uint16 max_fee,bytes data)`, domain
@@ -192,7 +200,7 @@ not part of the automated tests (they stop at the machine replay).
   user ops and fees, stale batches, inspects, the comparison bytes; and, when `build/seq/cycle0`
   exists, the deployer flow (replaced `config` range with another submitter and token, booted to
   the yield, equal to `qa-tester-genesis --sequencer … --token …`).
-- `tests/sequencer/test_e2e.py`: anvil with the rollups-contracts alpha.10 state, the app deployed
+- `tests/sequencer/test_e2e.py`: anvil with the rollups-contracts beta.1 state, the app deployed
   with the withdrawal config, `qa-tester-genesis` equal to the machine's ranges, `setup`/`run`,
   a deposit and a command through the InputBox, a signed user op through `POST /tx`, batches
   landing from the submitter, every InputBox input replayed through the stored machine and the

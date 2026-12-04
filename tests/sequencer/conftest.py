@@ -1,4 +1,4 @@
-"""Fixtures for the end-to-end sequencer test: anvil with the rollups-contracts v3.0.0-alpha.10
+"""Fixtures for the end-to-end sequencer test: anvil with the rollups-contracts v3.0.0-beta.1
 devnet state, the application deployed with cartesi.toml's withdrawal config, the host genesis
 dump, and the host sequencer (`setup` then `run`). Everything is a stock tool: anvil, cast,
 cartesi-machine, the binaries this repo builds (docs/sequencer.md). Missing pieces skip the tests.
@@ -22,7 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "machine"))
 import harness as h  # noqa: E402
 
 ROOT = h.ROOT
-DUMP_DIR = ROOT / "third-party" / "cartesi-rollups-contracts-3.0.0-alpha.10-anvil-1.5.1"
+DUMP_DIR = ROOT / "third-party" / "cartesi-rollups-contracts-3.0.0-beta.1-anvil-1.5.1"
 IMAGE = Path(os.environ.get("QA_IMAGE", ROOT / ".cartesi" / "image"))
 SEQUENCER_BIN = Path(os.environ.get("QA_SEQUENCER_BIN", ROOT / "seq" / "target" / "release" / "qa-tester-sequencer"))
 GENESIS_BIN = Path(os.environ.get("QA_GENESIS_BIN", ROOT / "build" / "host" / "qa-tester-genesis"))
@@ -40,7 +40,7 @@ CHAIN_ID = 31337
 # clock as an unusable L1 view, so the block time it is told is generous.
 SECONDS_PER_BLOCK = 6
 # cartesi.toml [withdrawal], and what the CLI derives from the accounts drive in [nvrams.state]
-WITHDRAWAL_CONFIG = f"({A0},0,17,560,0xB4D253c7a110241561B3eD6d632846dF7d4e9Af7)"
+WITHDRAWAL_CONFIG = f"({A0},0,17,560,0xF223DEd6072F29C7C0FfAAfdBbE6aE8813a2134d)"
 
 
 def address_of(name: str) -> str:
@@ -173,16 +173,23 @@ def genesis_dump(tmp_path_factory):
     return path
 
 
+# Since sequencer v0.1.0-alpha.11 the public listener (--http-addr) serves only the ingress routes;
+# health, history and the snapshot routes are on --internal-http-addr.
+PUBLIC_ROUTES = ("/tx", "/fee", "/nonce", "/domain")
+
+
 @dataclass
 class Sequencer:
     url: str
+    internal_url: str
     proc: subprocess.Popen
     data_dir: str
     log: str
     outputs: list = field(default_factory=list)
 
     def get(self, route: str):
-        return http(self.url + route)
+        public = route.split("?", 1)[0] in PUBLIC_ROUTES
+        return http((self.url if public else self.internal_url) + route)
 
     def json(self, route: str) -> dict:
         status, _, body = self.get(route)
@@ -200,19 +207,28 @@ def sequencer(anvil, deployment, genesis_dump, tmp_path_factory):
     env = {k: v for k, v in os.environ.items() if not k.startswith("QA_")}
     env.update({"RUST_LOG": os.environ.get("RUST_LOG", "info"), "QA_LOG": "0", "QA_ENGINE_WORKDIR": str(work),
                 "CARTESI_SEQUENCER_FEE_ORACLE_FIXED_LOG_GAS_PRICE": "0"})
+    # setup refuses (exit 20, DeploymentNotYetSafe) while the deployment block is above the safe head
+    for _ in range(10):
+        if int(anvil.cast("block", "safe", "--field", "number")) >= deployment.block:
+            break
+        anvil.mine(1)
+    else:
+        pytest.fail(f"the safe head never reached the deployment block {deployment.block}")
     subprocess.run([str(SEQUENCER_BIN), "--state-file", str(genesis_dump), "setup", "--data-dir", data_dir,
                     "--eth-rpc-url", anvil.rpc, "--chain-id", str(CHAIN_ID), "--app-address", deployment.app,
                     "--batch-submitter-address", SUBMITTER, "--seconds-per-block", str(SECONDS_PER_BLOCK)],
                    check=True, env=env, stdout=log, stderr=subprocess.STDOUT)
-    port = free_port()
+    port, internal_port = free_port(), free_port()
     url = f"http://127.0.0.1:{port}"
-    proc = subprocess.Popen([str(SEQUENCER_BIN), "run", "--http-addr", f"127.0.0.1:{port}", "--data-dir", data_dir,
+    internal_url = f"http://127.0.0.1:{internal_port}"
+    proc = subprocess.Popen([str(SEQUENCER_BIN), "run", "--http-addr", f"127.0.0.1:{port}",
+                             "--internal-http-addr", f"127.0.0.1:{internal_port}", "--data-dir", data_dir,
                              "--eth-rpc-url", anvil.rpc, "--batch-submitter-private-key", SUBMITTER_KEY,
                              "--max-batch-open-seconds", "3", "--batch-submitter-idle-poll-interval-ms", "300",
                              "--batch-submitter-confirmation-depth", "1", "--poll-interval-ms", "300",
                              "--seconds-per-block", str(SECONDS_PER_BLOCK)],
                             env=env, stdout=log, stderr=subprocess.STDOUT)
-    s = Sequencer(url, proc, data_dir, str(work / "sequencer.log"))
+    s = Sequencer(url, internal_url, proc, data_dir, str(work / "sequencer.log"))
     for _ in range(300):
         if proc.poll() is not None:
             pytest.fail("sequencer exited: " + open(s.log).read()[-4000:])

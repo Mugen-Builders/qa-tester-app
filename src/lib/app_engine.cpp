@@ -1,4 +1,4 @@
-// The sequencer's application-engine.h seam (v0.1.0-alpha.10) over qatester::Engine, plus the
+// The sequencer's application-engine.h seam (v0.1.0-alpha.12) over qatester::Engine, plus the
 // qa-tester extensions of seq_ext.h. Rules of the seam honoured here: every entry point is total
 // and noexcept, statuses are the contract, messages are thread-local diagnostics, a dump opened
 // with from_dump is never written to (the host works on a private copy; a live machine range, a

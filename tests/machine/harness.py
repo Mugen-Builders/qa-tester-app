@@ -1,7 +1,7 @@
 """Drive a stored qa-tester template with the host `cartesi-machine` CLI, one input per run,
 the same way the node's advancer does (an on-disk clone of the image, advance with a stored
 snapshot, keep it when accepted), so every test is byte-exact and needs nothing but the emulator
-(0.22.0), the image under .cartesi/image and Foundry's `cast` (the same encoder the docs tell
+(0.23.0), the image under .cartesi/image and Foundry's `cast` (the same encoder the docs tell
 humans to use: docs/inputs.md).
 """
 import glob
@@ -25,10 +25,10 @@ SEQUENCER_KEY = "0x2a871d0798f97d79848a013d4936a73bf4cc922c825d33c1cf7073dff6d40
 SIGNER = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8"
 SIGNER_KEY = "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d"
 MAX_WAIT_BLOCKS = 1200
-TOKEN = "0x7a051EDffC0884cd88d4a377F4C87BE074CF6c81"
-ERC20_PORTAL = "0x3332DE61a8BB9aC84893b2f552Fe81C9a6dC5419"
-ETHER_PORTAL = "0x035b11Be55656c6cfC822D1CaE568C1Af2e497b0"
-ERC721_PORTAL = "0x397c352d18DFf47CC8a6143403142cf7afd5Ff7E"
+TOKEN = "0xdCA18148a57e1A3891114a418aF219e7cB6e321e"
+ERC20_PORTAL = "0x42a32B3bB9d7BB2C804d5a4341a202Cf7d385F35"
+ETHER_PORTAL = "0xC7829a00574B87F34C57F836816EC5A860509faC"
+ERC721_PORTAL = "0xD6ca09e7aE4479959b4b4798686D9AE32aa500f1"
 
 VOUCHER_SEL = bytes.fromhex("237a816f")
 NOTICE_SEL = bytes.fromhex("c258d6e5")
@@ -256,7 +256,6 @@ class Machine:
             f"rejected_output:{work}/input-%i-rejected-%o.bin",
             f"report:{work}/input-%i-report-%o.bin",
             f"outputs_merkle_root:{work}/input-%i-outputs-merkle-root.bin",
-            f"outputs_merkle_root_proof:{work}/input-%i-outputs-merkle-root-proof.json",
             f"output_proof:{work}/output-%o-input-%i-proof.json",
             "format:json",
             f"input_file_index_begin:{self.index}",
@@ -265,11 +264,13 @@ class Machine:
         ]
         if self.last_proof is not None and check_root:
             fields.append(f"last_output_proof:{self.last_proof}")
-        # emulator 0.22: the run works on an on-disk clone of the image (sharing:all) and
-        # --revert-mode=stored snapshots it, so an accepted input leaves the new state in the clone
-        # and a rejected one leaves the state the input started from (no --store)
+        # emulator 0.23: the run works on an on-disk clone of the image (sharing:all) and
+        # --revert-mode=stored keeps a synced backup (<dir>.revert) while it runs, so an accepted
+        # input leaves the new state in the clone and a rejected one the state the input started
+        # from (no --store); a clean exit removes the backup
         root = f"{work}/input-{self.index}-outputs-merkle-root.bin"
-        args = ["--revert-mode=stored", "--final-hash", "--cmio-advance-state=" + ",".join(fields)]
+        final_hash = f"{work}/final-hash.bin"
+        args = ["--revert-mode=stored", f"--final-hash={final_hash}", "--cmio-advance-state=" + ",".join(fields)]
         if max_mcycle is not None:
             args.append(f"--max-mcycle={max_mcycle}")
         p = self._run(args, timeout=timeout, load=f"{machine},clone:{self.image}")
@@ -283,9 +284,8 @@ class Machine:
             res.reports.append(open(f, "rb").read())
         if os.path.exists(root):
             res.outputs_root = open(root, "rb").read()
-        for line in p.stdout.splitlines():  # --final-hash prints "<mcycle>: 0x<hash>"
-            if line.split(": 0x")[0].isdigit() and len(line.split(": 0x")[-1]) == 64:
-                res.final_hash = line.split(": ")[-1].strip()
+        if os.path.exists(final_hash):  # --final-hash=<file>: the raw 32-byte state hash
+            res.final_hash = "0x" + open(final_hash, "rb").read().hex()
         # the CLI resumes the outputs Merkle tree from the proof of the last *output* of the last run
         proofs = sorted(glob.glob(f"{work}/output-*-input-{self.index}-proof.json"),
                         key=lambda x: int(os.path.basename(x).split("-")[1]))
@@ -299,7 +299,7 @@ class Machine:
             self.block += 1
         else:
             shutil.rmtree(machine, ignore_errors=True)
-            shutil.rmtree(machine + ".revert", ignore_errors=True)
+            shutil.rmtree(machine + ".revert", ignore_errors=True)  # left behind by an error exit
         return res
 
     def inspect(self, payload: bytes, timeout=600):
@@ -308,7 +308,7 @@ class Machine:
         os.makedirs(work)
         with open(os.path.join(work, "query.bin"), "wb") as f:
             f.write(payload)
-        # emulator 0.22: the rolling-template assertion compares the tx buffer with an expected
+        # emulator 0.23: the rolling-template assertion compares the tx buffer with an expected
         # outputs Merkle root, the empty tree unless a file names the root of the last accepted input
         template = "--assert-rolling-template" + (f"=outputs_merkle_root:{self.last_root}" if self.last_root else "")
         p = self._run(["--revert-mode=none", template,

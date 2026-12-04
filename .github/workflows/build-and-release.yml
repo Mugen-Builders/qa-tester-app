@@ -3,9 +3,9 @@ run-name: Testing and Releasing the QA tester application
 on: [push, workflow_dispatch]
 
 # Pins (override with repository variables of the same name):
-#   EMULATOR_VERSION 0.22.0, MACHINE_LINUX_VERSION 0.21.0, KERNEL_VERSION 6.5.13-ctsi-2,
-#   XGENEXT2_VERSION 1.5.6-1, CARTESI_CLI_VERSION 2.0.0-alpha.42, FOUNDRY_VERSION v1.4.3,
-#   RUST_VERSION 1.95.0 (seq/rust-toolchain.toml; the Cartesi sequencer v0.1.0-alpha.10 pin)
+#   EMULATOR_VERSION 0.23.0, MACHINE_LINUX_VERSION 0.21.0, KERNEL_VERSION 6.5.13-ctsi-2,
+#   XGENEXT2_VERSION 1.5.6-1, CARTESI_CLI_VERSION 2.0.0-beta.1, FOUNDRY_VERSION v1.4.3,
+#   RUST_VERSION 1.99.0 (seq/rust-toolchain.toml; the Cartesi sequencer v0.1.0-alpha.12 pin)
 # Foundry's `cast` encodes every test input (docs/inputs.md); the CLI builds, boots and stores the
 # templates with the NVRAMs declared in cartesi.toml / cartesi-seq.toml (docs/build.md,
 # docs/sequencer.md). Both variants share .cartesi/, so the classic image is archived before the
@@ -25,7 +25,7 @@ jobs:
       - name: Install Rust (the sequencer crates)
         uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: ${{ vars.RUST_VERSION || '1.95.0' }}
+          toolchain: ${{ vars.RUST_VERSION || '1.99.0' }}
           targets: riscv64gc-unknown-linux-musl
 
       - name: Install Foundry (cast encodes the mock e2e inputs)
@@ -77,7 +77,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends squashfs-tools g++-14 jq xxd libclang-dev cmake pkg-config \
             xgenext2fs=${{ vars.XGENEXT2_VERSION || '1.5.6-1' }}
 
-          curl -fsSL -o ${{ runner.temp }}/cartesi-machine.deb https://github.com/cartesi/machine-emulator/releases/download/v${{ vars.EMULATOR_VERSION || '0.22.0' }}/machine-emulator_amd64.deb
+          curl -fsSL -o ${{ runner.temp }}/cartesi-machine.deb https://github.com/cartesi/machine-emulator/releases/download/v${{ vars.EMULATOR_VERSION || '0.23.0' }}/machine-emulator_amd64.deb
           sudo apt-get install -y --no-install-recommends ${{ runner.temp }}/cartesi-machine.deb
 
           curl -fsSL -o ${{ runner.temp }}/linux.bin https://github.com/cartesi/machine-linux-image/releases/download/v${{ vars.MACHINE_LINUX_VERSION || '0.21.0' }}/linux-${{ vars.KERNEL_VERSION || '6.5.13-ctsi-2' }}-v${{ vars.MACHINE_LINUX_VERSION || '0.21.0' }}.bin
@@ -109,7 +109,7 @@ jobs:
 
       - name: Install Cartesi CLI
         run: |
-          npm install -g @cartesi/cli@${{ vars.CARTESI_CLI_VERSION || '2.0.0-alpha.42' }}
+          npm install -g @cartesi/cli@${{ vars.CARTESI_CLI_VERSION || '2.0.0-beta.1' }}
           cartesi --version
 
       - name: Install Foundry (cast encodes the machine test inputs)
@@ -120,7 +120,7 @@ jobs:
       - name: Install Rust (the sequencer host binary for the e2e test)
         uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: ${{ vars.RUST_VERSION || '1.95.0' }}
+          toolchain: ${{ vars.RUST_VERSION || '1.99.0' }}
 
       - name: Host binaries (qa-tester-genesis, qa-tester-sequencer) and the devnet state
         run: |

@@ -8,6 +8,9 @@
 #include "qatester/seq_ext.h"
 #include "qatester/state.h"
 
+#include <libcma/parser.h>
+#include <libcmt/rollup.h>
+
 #include <algorithm>
 #include <cerrno>
 #include <cstdio>
@@ -255,7 +258,7 @@ void test_u256_text() {
     CHECK(u256_to_dec(U256{}) == "0");
     CHECK(!parse_u256("12x", v));
     Address a;
-    CHECK(parse_address("0x7a051EDffC0884cd88d4a377F4C87BE074CF6c81", a) && a.b[0] == 0x7a && a.b[19] == 0x81);
+    CHECK(parse_address("0xdCA18148a57e1A3891114a418aF219e7cB6e321e", a) && a.b[0] == 0xdc && a.b[19] == 0x1e);
     CHECK(!parse_address("0x1234", a));
 }
 
@@ -346,6 +349,79 @@ bytes packed_erc20_deposit(const Address &token, const Address &sender, uint64_t
     p.insert(p.end(), a.b.begin(), a.b.end());
     p.insert(p.end(), exec.begin(), exec.end());
     return p;
+}
+
+// libcmt >= 0.18.1 rejects a dynamic-bytes offset past the buffer. 0.18.0 added it to the frame
+// pointer unchecked, so an offset of 2^64 - 64 read the length and the data from the 64 bytes
+// before the payload. libcma decodes every deposit and withdrawal with it; the engine must
+// reject such an input and keep its state.
+bytes wrapping_offset_withdraw_erc20(const Address &token, uint64_t amount, uint64_t offset) {
+    abi::Writer w;
+    w.selector(0x4f94d342); // WithdrawErc20(address,uint256,bytes)
+    w.address(token);
+    w.word(U256::from_u64(amount));
+    w.word(U256::from_u64(offset)); // the bytes offset, normally 96
+    return w.finish();
+}
+
+void test_libcmt_rejects_wrapping_offsets() {
+    Config cfg = test_config();
+    const uint64_t wrap = ~uint64_t{63}; // 2^64 - 64: 64 bytes before the frame (after the selector)
+    bytes payload = wrapping_offset_withdraw_erc20(cfg.token, 1, wrap);
+
+    // libcma directly, with the payload placed after 64 bytes that look like a valid bytes field
+    // (length word 4, then 4 data bytes): 0.18.0 decodes it with data outside the payload.
+    {
+        bytes mem(64 + payload.size(), 0);
+        std::copy(payload.begin(), payload.end(), mem.begin() + 64);
+        // frame = payload + 4; frame - 64 = mem + 4: the length word is mem[4..36), data mem[36..40)
+        mem[35] = 4;
+        std::fill(mem.begin() + 36, mem.begin() + 40, 0xee);
+        cmt_rollup_advance_t adv{};
+        std::memcpy(adv.msg_sender.data, addr(0x77).b.data(), 20);
+        adv.payload.length = payload.size();
+        adv.payload.data = mem.data() + 64;
+        cma_parser_input_t p{};
+        int rc = cma_parser_decode_advance(CMA_PARSER_INPUT_TYPE_AUTO, &adv, &p);
+        CHECK(rc != 0);
+        // a correct offset (96) still decodes, with empty exec layer data
+        bytes good = wrapping_offset_withdraw_erc20(cfg.token, 1, 96);
+        good.resize(good.size() + 32, 0); // the length word of an empty bytes
+        adv.payload.length = good.size();
+        adv.payload.data = good.data();
+        p = cma_parser_input_t{};
+        CHECK(cma_parser_decode_advance(CMA_PARSER_INPUT_TYPE_AUTO, &adv, &p) == 0);
+        CHECK(p.type == CMA_PARSER_INPUT_TYPE_ERC20_WITHDRAWAL && p.erc20_withdrawal.exec_layer_data.length == 0);
+    }
+
+    // through the engine: rejected with a report, no voucher, the balance intact
+    std::string path = temp_state_file();
+    Engine::genesis(cfg, path, addr(0x5e));
+    Engine eng(cfg, path);
+    Address user = addr(0x77);
+    TerminalArgs term;
+    {
+        RecordingSink s;
+        CHECK(drive(eng, input(cfg.erc20_portal, packed_erc20_deposit(cfg.token, user, 1000, {}), 0), s, term) ==
+            Completion::Accept);
+    }
+    for (uint64_t offset : {wrap, ~uint64_t{0}, uint64_t{1} << 63, uint64_t{4096}}) {
+        RecordingSink s;
+        bytes p = wrapping_offset_withdraw_erc20(cfg.token, 1000, offset);
+        CHECK(drive(eng, input(user, p, 1), s, term) == Completion::Reject);
+        CHECK(s.count("voucher") == 0);
+    }
+    {
+        RecordingSink s;
+        abi::Writer w;
+        w.selector(0x4f94d342);
+        w.address(cfg.token);
+        w.word(U256::from_u64(1000));
+        w.dyn_bytes(bytes{});
+        CHECK(drive(eng, input(user, w.finish(), 2), s, term) == Completion::Accept);
+        CHECK(s.count("voucher") == 1); // the whole deposit was still there
+    }
+    unlink(path.c_str());
 }
 
 void test_engine_flow() {
@@ -1086,6 +1162,7 @@ int main() {
     test_u256_text();
     test_ledger_routing_and_records();
     test_engine_flow();
+    test_libcmt_rejects_wrapping_offsets();
     test_region_b_nvram_layout_matches_file_mode();
     test_genesis_pins_a_configured_token();
     test_meta_and_nonces();

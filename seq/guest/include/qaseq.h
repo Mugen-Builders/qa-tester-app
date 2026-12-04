@@ -1,4 +1,4 @@
-/* The canonical scheduler fold of the Cartesi sequencer (sequencer-core, v0.1.0-alpha.10) over the
+/* The canonical scheduler fold of the Cartesi sequencer (sequencer-core, v0.1.0-alpha.12) over the
  * qa-tester engine, as a C API for the machine driver (src/seq_main.cpp). The engine is reached
  * through application-engine.h exactly as on the host (c-app-engine's EngineApp); this layer only
  * adds the Scheduler<EngineApp> fold: direct inputs queue until a batch frame's safe block covers
@@ -33,6 +33,7 @@ enum qaseq_reject_reason {
     QASEQ_REJECT_WRONG_NONCE = 1,
     QASEQ_REJECT_SAFE_BLOCK_ABOVE_INCLUSION = 2,
     QASEQ_REJECT_NON_MONOTONIC_SAFE_BLOCKS = 3,
+    QASEQ_REJECT_FEE_PRICE_OUT_OF_RANGE = 4, /* a frame's fee_price exceeds MAX_EXPONENT */
 };
 
 typedef struct qaseq_outcome {
