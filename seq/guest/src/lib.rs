@@ -11,9 +11,9 @@ use alloy_primitives::Address;
 use c_app_engine::{Application, EngineApp};
 use sequencer_core::application::AppOutput;
 use sequencer_core::scheduler::{
-    BatchRejectReason, MAX_WAIT_BLOCKS, ProcessOutcome, Scheduler, SchedulerConfig, SchedulerInput,
-    input_domain,
+    BatchRejectReason, ProcessOutcome, Scheduler, SchedulerConfig, SchedulerInput,
 };
+use sequencer_core::{MAX_WAIT_BLOCKS, build_input_domain};
 
 pub const QASEQ_DIRECT_ENQUEUED: u32 = 0;
 pub const QASEQ_BATCH_EXECUTED: u32 = 1;
@@ -24,6 +24,7 @@ pub const QASEQ_REJECT_DECODE_FAILED: u32 = 0;
 pub const QASEQ_REJECT_WRONG_NONCE: u32 = 1;
 pub const QASEQ_REJECT_SAFE_BLOCK_ABOVE_INCLUSION: u32 = 2;
 pub const QASEQ_REJECT_NON_MONOTONIC_SAFE_BLOCKS: u32 = 3;
+pub const QASEQ_REJECT_FEE_PRICE_OUT_OF_RANGE: u32 = 4;
 
 pub const QASEQ_OUTPUT_VOUCHER: u32 = 0;
 pub const QASEQ_OUTPUT_NOTICE: u32 = 1;
@@ -156,7 +157,7 @@ pub unsafe extern "C" fn qaseq_process_input(
     let input = SchedulerInput {
         sender: address(sender),
         inclusion_block,
-        domain: input_domain(chain_id, address(app_contract)),
+        domain: build_input_domain(chain_id, address(app_contract)),
         payload,
     };
     let result = match fold.scheduler.process_input(input) {
@@ -184,6 +185,7 @@ pub unsafe extern "C" fn qaseq_process_input(
                     QASEQ_REJECT_SAFE_BLOCK_ABOVE_INCLUSION
                 }
                 BatchRejectReason::NonMonotonicSafeBlocks => QASEQ_REJECT_NON_MONOTONIC_SAFE_BLOCKS,
+                BatchRejectReason::FeePriceOutOfRange => QASEQ_REJECT_FEE_PRICE_OUT_OF_RANGE,
             };
         }
     }

@@ -17,7 +17,7 @@ enum class DepositPolicy : uint8_t {
 };
 
 struct Config {
-    // Devnet defaults come from `cartesi address-book` (rollups-contracts v3.0.0-alpha.10).
+    // Devnet defaults: the rollups-contracts v3.0.0-beta.1 devnet deployment.
     Address token;                 // the single withdrawable ERC-20 (accounts drive)
     Address ether_portal;
     Address erc20_portal;

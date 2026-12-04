@@ -16,13 +16,13 @@ static Address must_addr(const char *hex) {
 
 Config Config::devnet_defaults() {
     Config c;
-    // rollups-contracts v3.0.0-alpha.10 devnet (`cartesi address-book`, CLI 2.0.0-alpha.42)
-    c.token = must_addr("0x7a051EDffC0884cd88d4a377F4C87BE074CF6c81"); // TestUsdc
-    c.ether_portal = must_addr("0x035b11Be55656c6cfC822D1CaE568C1Af2e497b0");
-    c.erc20_portal = must_addr("0x3332DE61a8BB9aC84893b2f552Fe81C9a6dC5419");
-    c.erc721_portal = must_addr("0x397c352d18DFf47CC8a6143403142cf7afd5Ff7E");
-    c.erc1155_single_portal = must_addr("0x585F56351A66f131E176a345662215C772f80451");
-    c.erc1155_batch_portal = must_addr("0xee33550a22e3Cf6Cc265524dC9bcfD99D2307EBe");
+    // rollups-contracts v3.0.0-beta.1 devnet (deployments/31337 of its anvil dump = SDK 0.12.0-beta.1)
+    c.token = must_addr("0xdCA18148a57e1A3891114a418aF219e7cB6e321e"); // TestUsdc
+    c.ether_portal = must_addr("0xC7829a00574B87F34C57F836816EC5A860509faC");
+    c.erc20_portal = must_addr("0x42a32B3bB9d7BB2C804d5a4341a202Cf7d385F35");
+    c.erc721_portal = must_addr("0xD6ca09e7aE4479959b4b4798686D9AE32aa500f1");
+    c.erc1155_single_portal = must_addr("0xA857628CC45E0C5Ee627a048aF4126D50DBcCb9a");
+    c.erc1155_batch_portal = must_addr("0xf771D017718350bb771548Bef2F5b67668C60d1d");
     c.safe_erc20_transfer = Address{}; // not in the address book; set QA_SAFE_ERC20_TRANSFER
     return c;
 }

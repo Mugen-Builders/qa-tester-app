@@ -113,7 +113,7 @@ host-test: host
 	tests/host/mock_e2e.sh $(host_BIN)
 
 # Pinned dependency sources for host builds (network).
-GUEST_TOOLS_TAG ?= v0.18.0
+GUEST_TOOLS_TAG ?= v0.18.1
 LIBCMA_TAG ?= v0.1.0-alpha.11
 deps:
 	@mkdir -p third-party
@@ -124,9 +124,9 @@ deps:
 
 # The sequencer variant adds the rollups-contracts devnet (anvil state + deployment addresses,
 # tests/sequencer and the devnet kit) and the pinned crates.
-ANVIL_DUMP := cartesi-rollups-contracts-3.0.0-alpha.10-anvil-1.5.1
-ANVIL_DUMP_URL := https://github.com/cartesi/rollups-contracts/releases/download/v3.0.0-alpha.10/$(ANVIL_DUMP).tar.gz
-ANVIL_DUMP_SHA256 := fb38dc6e1faf238a152453dfd351ae5899d99fd35e9c675b4dce97cd6b05a68b
+ANVIL_DUMP := cartesi-rollups-contracts-3.0.0-beta.1-anvil-1.5.1
+ANVIL_DUMP_URL := https://github.com/cartesi/rollups-contracts/releases/download/v3.0.0-beta.1/$(ANVIL_DUMP).tar.gz
+ANVIL_DUMP_SHA256 := e33bd8d641533667257046ca5c7626fdf265d3e617fabdd44ba589653e6fadc0
 ANVIL_DUMP_DIR := third-party/$(ANVIL_DUMP)
 seq-deps:
 	@mkdir -p third-party
@@ -163,8 +163,8 @@ seq-guest-lib:
 # The 4 KiB config range of the devnet build: the batch submitter (anvil account 9) and the
 # accounts-drive token (TestUsdc), each 20 bytes, then zeros.
 DEVNET_SEQUENCER ?= a0Ee7A142d267C1f36714E4a8F75612F20a79720
-DEVNET_TOKEN ?= 7a051EDffC0884cd88d4a377F4C87BE074CF6c81
-seq/config-devnet.bin:
+DEVNET_TOKEN ?= dCA18148a57e1A3891114a418aF219e7cB6e321e
+seq/config-devnet.bin: Makefile
 	printf '%s%s' "$(DEVNET_SEQUENCER)" "$(DEVNET_TOKEN)" | xxd -r -p > $@ && truncate -s 4096 $@
 
 seq-image: seq/config-devnet.bin

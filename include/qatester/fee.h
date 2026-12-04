@@ -1,4 +1,4 @@
-// Log-space fee encoding of the Cartesi sequencer (sequencer-core/src/fee.rs, v0.1.0-alpha.10): a
+// Log-space fee encoding of the Cartesi sequencer (sequencer-core/src/fee.rs, v0.1.0-alpha.12): a
 // fee is a uint16 exponent e with linear value (129/128)^e, computed in fixed point with 64
 // fractional bits from a table of (129/128)^(2^i), i < 15, built by repeated squaring with
 // floor((a*b) >> 64) at every step. Native and canonical builds must agree bit for bit, which is why

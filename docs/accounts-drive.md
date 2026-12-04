@@ -66,7 +66,7 @@ accounts drive.
   hex string, the `"root_hash"` key is well formed), so they can be piped into `jq`.
 - Still open upstream: `--dump-full-proof` links emulator `0.20.0` (`MACHINE_EMULATOR_VERSION ?=
   0.20.0`, header `cartesi-machine/machine-c-api.h`, renamed `cm.h` in 0.21) and cannot load
-  `0.21` snapshots (`archive_version 7`); use the emulator's `--initial-proof` above instead.
+  `0.21` snapshots (`archive_version 7`; 0.23 stores archive 9); use the emulator's `--initial-proof` above instead.
 - `cartesi-rollups-machine-tool prove accounts-drive` only searches the stored machine's
   `flash_drive` list and reports `accounts drive not found` for an NVRAM range; the emulator proof
   above is the same object it would have produced.

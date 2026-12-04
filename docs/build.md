@@ -7,8 +7,8 @@ Everything here uses the Cartesi CLI, `cartesi-machine` and `jq`. There are no h
 | tool | version | used for |
 |---|---|---|
 | Docker with `linux/riscv64` emulation (`docker/setup-qemu-action` on CI, `binfmt` locally) | any recent | `cartesi build` builds the drives from the `Dockerfile` |
-| Cartesi CLI | `2.0.0-alpha.42` (`npm i -g @cartesi/cli@2.0.0-alpha.42`, SDK `0.12.0-alpha.45`) | build, hash, run, send, deposit, address-book |
-| `cartesi-machine` + kernel, `xgenext2fs`, `mksquashfs` | emulator `0.22.0`, `linux-6.5.13-ctsi-2-v0.21.0` at `/usr/share/cartesi-machine/images/linux.bin`, xgenext2fs `1.5.6`, squashfs-tools | `cartesi build` (the CLI runs the host tools when they are installed and needs `cartesi-machine ^0.22.0`; it falls back to the SDK image only for a tool that is missing), `tests/machine` and manual snapshot work |
+| Cartesi CLI | `2.0.0-beta.1` (`npm i -g @cartesi/cli@2.0.0-beta.1`, SDK `0.12.0-beta.1`) | build, hash, run, send, deposit, address-book |
+| `cartesi-machine` + kernel, `xgenext2fs`, `mksquashfs` | emulator `0.23.0`, `linux-6.5.13-ctsi-2-v0.21.0` at `/usr/share/cartesi-machine/images/linux.bin`, xgenext2fs `1.5.6`, squashfs-tools | `cartesi build` (the CLI runs the host tools when they are installed and needs `cartesi-machine ^0.23.0`; 0.23 refuses machines stored by 0.22 (marchid 23, config archive 9); it falls back to the SDK image only for a tool that is missing), `tests/machine` and manual snapshot work |
 | Foundry `cast` | `1.4.x` | encoding inputs ([inputs.md](inputs.md)) and the tests |
 | `jq` | any | the accounts-drive index check below |
 
@@ -25,16 +25,31 @@ already contains the state range. The emulator places NVRAMs after the last flas
 aligned to its own length: with the current root and app drives `state` lands at `0x8c000000`
 (the sequencer variant adds the 4 KiB `config` range at `0x90000000`, [sequencer.md](sequencer.md)).
 
-Template hashes with the pinned stack (`cartesi build`, CLI 2.0.0-alpha.42, host emulator `0.22.0`
-and kernel `6.5.13-ctsi-2`, libcma alpha.11, state layout version 1 with the meta page and nonce
+Template hashes with the pinned stack (`cartesi build`, CLI 2.0.0-beta.1, host emulator `0.23.0`
+and kernel `6.5.13-ctsi-2`, Alpine 3.24.4 with guest tools 0.18.1, libcma alpha.11, state layout version 1 with the meta page and nonce
 table): see the end of this page. The CLI quotes the `[machine.env]` exports in the machine's init
 script, so a hand-booted machine hashes differently; `cartesi build` is the reference.
 
-The kernel is part of the hash, and the SDK `0.12.0-alpha.45` image carries another one
-(`6.18.56-ctsi-1`, not a machine-linux-image release yet). A machine without a host
+The kernel is part of the hash, and the SDK `0.12.0-beta.1` image carries another one
+(`6.18.56-ctsi-1`, a cartesi/linux release, not machine-linux-image). A machine without a host
 `cartesi-machine` builds through that image and gets other hashes; the application runs on both
 kernels (the sequencer machine tests pass on each). Install the pinned emulator and kernel to
 reproduce the hashes below.
+
+The hashes do not depend on the day of the build. The `Dockerfile` pins both base images by digest
+and, by exact version, every apk package that lands in the root drive (guest tools, `libgcc`,
+`libstdc++`) or shapes the static binaries (gcc, g++, libstdc++-dev, binutils, musl-dev,
+fortify-headers), and the root drive keeps no apk index cache, no `apk.log` and no password-change
+day for `dapp`; `cartesi build` already zeroes the filesystem timestamps. Alpine keeps only the
+latest revision of each package, so a superseded pin makes `apk add` fail with "unable to select
+packages": bump the `*_VERSION` argument, rebuild, and record the new hashes here (a security
+update in one of those packages is a new template). To check a pin set, resolve it in the pinned
+base image:
+
+```sh
+podman run --rm --platform linux/riscv64 docker.io/riscv64/alpine@<digest> \
+  sh -c 'apk add --no-cache --simulate alpine-sdk' | grep -E 'gcc|binutils|musl-dev|fortify'
+```
 
 ### The accounts drive and the withdrawal config
 
@@ -66,10 +81,11 @@ and the guardian.
 
 ## Addresses
 
-Devnet defaults are the `cartesi address-book` of rollups-contracts `v3.0.0-alpha.10`. The ledger
-token defaults to **TestUsdc** `0x7a051EDffC0884cd88d4a377F4C87BE074CF6c81` (what the USD withdrawal
+Devnet defaults are the rollups-contracts `v3.0.0-beta.1` devnet deployment (the release's anvil
+dump, `deployments/31337/*.txt`; the SDK 0.12.0-beta.1 devnet has the same contracts). The ledger
+token defaults to **TestUsdc** `0xdCA18148a57e1A3891114a418aF219e7cB6e321e` (what the USD withdrawal
 builder pays out). The CLI devnet also ships TestToken; check the running devnet's address book
-before depositing. `QA_SAFE_ERC20_TRANSFER` is not in the address book: read it from the builder,
+(`cartesi address-book`) before depositing. `QA_SAFE_ERC20_TRANSFER` is not in the address book: read it from the builder,
 
 ```sh
 cast call $BUILDER 'buildWithdrawalOutput(address,bytes)(bytes)' $APP 0x<32-byte account>
@@ -80,7 +96,7 @@ and decode the delegate-call voucher's destination, or pass it explicitly in the
 | env (`[machine.env]`) | default | meaning |
 |---|---|---|
 | `QA_TOKEN` | TestUsdc | the ERC-20 whose balances are the accounts drive; pinned in the state at genesis (the sequencer variant takes it from the `config` range) |
-| `QA_ETHER_PORTAL`, `QA_ERC20_PORTAL`, `QA_ERC721_PORTAL`, `QA_ERC1155_SINGLE_PORTAL`, `QA_ERC1155_BATCH_PORTAL` | alpha.10 devnet | deposit senders |
+| `QA_ETHER_PORTAL`, `QA_ERC20_PORTAL`, `QA_ERC721_PORTAL`, `QA_ERC1155_SINGLE_PORTAL`, `QA_ERC1155_BATCH_PORTAL` | beta.1 devnet | deposit senders |
 | `QA_SAFE_ERC20_TRANSFER` | 0 | default `withdrawErc20Safe` destination |
 | `QA_DEPOSIT_POLICY` | 0 | 0 credit all, 1 reject non-token deposits, 2 reject all |
 | `QA_LOG` | 1 | stderr logging |
@@ -91,7 +107,7 @@ and decode the delegate-call voucher's destination, or pass it explicitly in the
 ## Host build and tests
 
 ```sh
-make deps            # clones machine-guest-tools v0.18.0 + machine-asset-tools v0.1.0-alpha.11, builds libcmt mock + libcma
+make deps            # clones machine-guest-tools v0.18.1 + machine-asset-tools v0.1.0-alpha.11, builds libcmt mock + libcma
 make host-test       # unit tests (selectors vs cast, ABI, ledger routing, engine flows, meta page, nonces, fees, the C seam) + mock-rollup e2e (needs cast)
 pytest tests/machine -v     # drives .cartesi/image with the host cartesi-machine, one input per process (needs cast)
 ```
@@ -102,9 +118,9 @@ The sequencer variant's host binary, fold tests, image, cycle-0 image and end-to
 ## Release artifacts (CI)
 
 `.github/workflows/build-and-release.yml`: `host-tests` runs `make deps seq-deps`, `make host-test`
-and `make seq-host seq-test seq-guest-lib` with g++-14 and Rust 1.95.0, and packages
+and `make seq-host seq-test seq-guest-lib` with g++-14 and Rust 1.99.0, and packages
 `qa-tester-sequencer-linux-amd64.tar.gz` (the host sequencer + `qa-tester-genesis`);
-`build-and-test` installs emulator `0.22.0`, the `6.5.13-ctsi-2` kernel (machine-linux-image `v0.21.0`), xgenext2fs/mksquashfs, Foundry,
+`build-and-test` installs emulator `0.23.0`, the `6.5.13-ctsi-2` kernel (machine-linux-image `v0.21.0`), xgenext2fs/mksquashfs, Foundry,
 Rust and the Cartesi CLI, runs `cartesi build`, `cartesi hash`, the index check above and the
 classic machine tests, archives `qa-tester-snapshot.tar.gz` + `qa-tester-app.sqfs`, then builds the
 sequencer variant (`make seq-image`, the range checks, `make seq-cycle0` and the hash-equality
@@ -120,5 +136,8 @@ workflow also runs on `workflow_dispatch`, with the artifacts kept for 30 days. 
 
 | variant | built | hash |
 |---|---|---|
-| classic (`cartesi build`) | 2026-11-16 | `0x581d496f4f21fa7d1665bc2765c2156d25da08375ef7235985748e5a92bc73b8` |
-| sequencer (`cartesi build -c cartesi-seq.toml`, devnet submitter + TestUsdc in the `config` range; the cycle-0 image boots to the same hash) | 2026-11-16 | `0x47567418dd096348c72d97b87ed20ff85b65d2bb89e7cb61fb750e985dd0e7f3` |
+| classic (`cartesi build`) | 2026-12-04 | `0x3a25044c29fac75b6eec8495c8a59feee7a8da08976111e3bb4accd55352c0a5` |
+| sequencer (`cartesi build -c cartesi-seq.toml`, devnet submitter + TestUsdc in the `config` range; the cycle-0 image boots to the same hash) | 2026-12-04 | `0x747cf916367e7ea6f82e3b566bb6054aa470a0e88ec248d3841e172153f033cb` |
+
+Every earlier hash is obsolete: emulator 0.23 refuses machines stored by 0.22, and builds before
+2026-12-04 left date-dependent files in the root drive (see "Build the template").

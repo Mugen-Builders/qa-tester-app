@@ -7,9 +7,13 @@
 #   app      -> app drive of the classic variant (qa-tester); target of [drives.app] in cartesi.toml
 #   app-seq  -> app drive of the sequencer variant (qa-tester-seq); target of [drives.appseq] in cartesi-seq.toml
 ARG IMAGE_NAME=riscv64/alpine
-ARG IMAGE_TAG=3.22.3
-ARG RUST_IMAGE=rust:1.95-bookworm
-ARG MACHINE_GUEST_TOOLS_VERSION=0.18.0-r1
+ARG IMAGE_TAG=3.24.4
+ARG RUST_IMAGE=rust:1.99-bookworm
+ARG MACHINE_GUEST_TOOLS_VERSION=0.18.1-r1
+ARG GCC_VERSION=15.2.0-r5
+ARG BINUTILS_VERSION=2.45.1-r1
+ARG MUSL_DEV_VERSION=1.2.6-r3
+ARG FORTIFY_HEADERS_VERSION=3.0.1-r2
 ARG MACHINE_ASSET_TOOLS_VERSION=0.1.0-alpha.11
 ARG MACHINE_ASSET_TOOLS_DEV_TAR=https://github.com/Mugen-Builders/machine-asset-tools/releases/download/v${MACHINE_ASSET_TOOLS_VERSION}/machine-asset-tools_musl_riscv64_dev_v${MACHINE_ASSET_TOOLS_VERSION}.tar.gz
 ARG MACHINE_ASSET_TOOLS_DEV_SHA256=746a0c950c7df37b67789c6059a229ee6e2e63a9df390cb79e872ffaf8f1c656
@@ -20,10 +24,14 @@ ARG NLOHMANN_JSON_SHA256=aaf127c04cb31c406e5b04a63f1ae89369fccde6d8fa7cdda1ed4f3
 FROM --platform=linux/riscv64 ${IMAGE_NAME}:${IMAGE_TAG} AS base
 
 ARG MACHINE_GUEST_TOOLS_VERSION
-ADD --chmod=644 https://cartesi.github.io/linux-packages/apk/keys/cartesi-apk-key.rsa.pub /etc/apk/keys/cartesi-apk-key.rsa.pub
-RUN echo "https://cartesi.github.io/linux-packages/apk/stable" >> /etc/apk/repositories \
- && apk update \
- && apk add --no-cache cartesi-machine-guest-tools=${MACHINE_GUEST_TOOLS_VERSION}
+ARG GCC_VERSION
+ADD --chmod=644 https://dist.cartesi.io/linux/apk/keys/cartesi-apk-key.rsa.pub /etc/apk/keys/cartesi-apk-key.rsa.pub
+# the guest tools' post-install adds the `dapp` user (locked): blank its last-password-change day
+RUN echo "https://dist.cartesi.io/linux/apk/stable" >> /etc/apk/repositories \
+ && apk add --no-cache cartesi-machine-guest-tools=${MACHINE_GUEST_TOOLS_VERSION} \
+      libgcc=${GCC_VERSION} libstdc++=${GCC_VERSION} \
+ && rm -f /var/log/apk.log \
+ && sed -i -E 's/^(dapp:[^:]*):[0-9]+:/\1::/' /etc/shadow
 
 ################################################################################
 FROM --platform=$BUILDPLATFORM ${RUST_IMAGE} AS seq-rust
@@ -44,7 +52,14 @@ RUN BINDGEN_EXTRA_CLANG_ARGS_riscv64gc_unknown_linux_musl="-nostdinc -isystem /o
 FROM base AS builder
 
 ARG MACHINE_GUEST_TOOLS_VERSION
-RUN apk add --no-cache alpine-sdk cartesi-machine-guest-libcmt-dev=${MACHINE_GUEST_TOOLS_VERSION}
+ARG GCC_VERSION
+ARG BINUTILS_VERSION
+ARG MUSL_DEV_VERSION
+ARG FORTIFY_HEADERS_VERSION
+RUN apk add --no-cache alpine-sdk cartesi-machine-guest-libcmt-dev=${MACHINE_GUEST_TOOLS_VERSION} \
+      gcc=${GCC_VERSION} g++=${GCC_VERSION} libstdc++-dev=${GCC_VERSION} \
+      binutils=${BINUTILS_VERSION} musl-dev=${MUSL_DEV_VERSION} \
+      fortify-headers=${FORTIFY_HEADERS_VERSION}
 
 ARG MACHINE_ASSET_TOOLS_DEV_TAR
 ARG MACHINE_ASSET_TOOLS_DEV_SHA256

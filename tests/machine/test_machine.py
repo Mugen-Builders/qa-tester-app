@@ -96,6 +96,20 @@ def test_overdraft_is_rejected_and_keeps_the_report(m):
     assert balance(m, h.USER, h.TOKEN) == 500_000
 
 
+@pytest.mark.parametrize("offset", [2**64 - 64, 2**64 - 1, 2**63, 4096])
+def test_a_bytes_offset_past_the_payload_is_rejected(m, offset):
+    # libcmt 0.18.1 (guest tools) rejects a dynamic-bytes offset past the buffer; 0.18.0 added it to
+    # the frame pointer unchecked and read before the payload (tests/host/unit_tests.cpp)
+    payload = (bytes.fromhex("4f94d342") + bytes(12) + bytes.fromhex(h.TOKEN[2:])
+               + (1).to_bytes(32, "big") + offset.to_bytes(32, "big"))
+    r = m.advance(payload)
+    assert not r.accepted and "rx-rejected" in r.text()
+    assert r.outputs == [] and r.rejected_outputs == []
+    rep = json.loads(r.reports[0])
+    assert rep["code"] < 0 and "unknown input" in rep["error"], rep
+    assert balance(m, h.USER, h.TOKEN) == 500_000
+
+
 def test_accounts_drive_record_matches_LibUsdAccount(m):
     f, drive = m.read_state_drive()
     rec = f.read(32)

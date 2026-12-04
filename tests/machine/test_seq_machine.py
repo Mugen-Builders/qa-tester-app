@@ -2,7 +2,7 @@
 one input per process with the host cartesi-machine like test_machine.py. Inputs from the batch
 submitter (anvil account 9) are SSZ batches; everything else is a direct input that waits in the
 scheduler's queue until a frame covers it. Needs `.cartesi/image` from `cartesi build -c
-cartesi-seq.toml` (or QA_IMAGE), cartesi-machine 0.22.0 and Foundry's cast.
+cartesi-seq.toml` (or QA_IMAGE), cartesi-machine 0.23.0 and Foundry's cast.
 """
 import json
 import os
@@ -108,7 +108,14 @@ def test_invalid_batches_are_dropped_with_a_report(m):
     above_inclusion = h.batch(2, [h.frame(200)])
     r = m.advance(above_inclusion, sender=h.SEQUENCER, block=112)
     assert r.accepted and r.reports == [b"scheduler dropped invalid batch"]
-    assert state(m)["scheduler"]["next_batch_nonce"] == 2
+    # sequencer v0.1.0-alpha.11+: a frame fee above MAX_EXPONENT (~17k; 65535 is u16 max) rejects the
+    # whole batch, including its valid first frame, before anything runs
+    executed = state(m)["executed_input_count"]
+    fee_out_of_range = h.batch(2, [h.frame(110), h.frame(110, 65535)])
+    r = m.advance(fee_out_of_range, sender=h.SEQUENCER, block=113)
+    assert r.accepted and r.reports == [b"scheduler dropped invalid batch"] and r.outputs == [], r.text()
+    st = state(m)
+    assert st["scheduler"]["next_batch_nonce"] == 2 and st["executed_input_count"] == executed
 
 
 def test_direct_commands_run_in_order_when_drained(m):

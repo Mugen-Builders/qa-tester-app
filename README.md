@@ -7,21 +7,21 @@ exception, halt the machine, yield with a bogus reason, publish a wrong outputs 
 cycles, and keep a ledger of every portal deposit whose withdrawable balances for one ERC-20 live
 in an **accounts drive** the v3 contracts can prove for emergency withdrawals. It comes in two
 variants: the **classic** rollup driver, and the **sequencer** variant integrated with the
-[Cartesi sequencer](https://github.com/cartesi/sequencer) `v0.1.0-alpha.10` like its canonical
+[Cartesi sequencer](https://github.com/cartesi/sequencer) `v0.1.0-alpha.12` like its canonical
 app, where the same engine runs inside the machine behind the sequencer's scheduler fold and on the
 host inside the sequencer binary ([docs/sequencer.md](docs/sequencer.md)).
 
 It exists to run Track A/B of the QA cycle (catalog
 [`Mugen-Builders/cartesi-qa`](https://github.com/Mugen-Builders/cartesi-qa)) against the pinned
-stack: node `v2.0.0-alpha.14`, contracts `v3.0.0-alpha.10`, emulator `0.22.0`, Cartesi CLI
-`2.0.0-alpha.42` (SDK `0.12.0-alpha.45`), libcma (machine-asset-tools) `v0.1.0-alpha.11`,
-machine-guest-tools `0.18.0`.
+stack: node `v2.0.0-beta.1`, contracts `v3.0.0-beta.1`, emulator `0.23.0`, Cartesi CLI
+`2.0.0-beta.1` (SDK `0.12.0-beta.1`), libcma (machine-asset-tools) `v0.1.0-alpha.11`,
+machine-guest-tools `0.18.1`.
 
 It is modelled on [`machine-asset-tools/sample_apps/wallet_app`](https://github.com/Mugen-Builders/machine-asset-tools)
 (libcma + libcmt) but split in two: **`libqatester`** processes inputs and knows nothing about the
 rollup device; the drivers (`src/main.cpp`, `src/seq_main.cpp`) own the device. The library
 implements the sequencer's
-[`application-engine.h`](https://github.com/cartesi/sequencer/blob/v0.1.0-alpha.10/bindings/c-app-engine/include/application-engine.h)
+[`application-engine.h`](https://github.com/cartesi/sequencer/blob/v0.1.0-alpha.12/bindings/c-app-engine/include/application-engine.h)
 C ABI (`src/lib/app_engine.cpp`): direct inputs and validated user ops in, vouchers and notices
 drained out, the state in two memory ranges, `(count, clock)` progress in the state.
 
@@ -46,7 +46,7 @@ No helper scripts: every job is done with the provided tools, and the docs say h
 ```
 cartesi.toml               Cartesi CLI config (classic): drives root/app, [nvrams.state] (the accounts drive), machine env, [withdrawal]
 cartesi-seq.toml           Cartesi CLI config (sequencer): [drives.app] -> app-seq target, [nvrams.config], the qa-tester-seq entrypoint
-Dockerfile                 base (alpine + guest tools 0.18.0) / seq-rust (fold cross-build) / builder / app, app-seq
+Dockerfile                 base (alpine 3.24 + guest tools 0.18.1) / seq-rust (fold cross-build) / builder / app, app-seq
 Makefile                   guest build, host build (libcmt mock + libcma), host-test, deps, seq-* targets
 include/qatester/*.h       public API: types, sink, config, abi, commands, ledger, state, fee, engine; the vendored
                            application-engine.h and the seq_ext.h extensions
@@ -66,10 +66,10 @@ docs/                      how to build, send inputs, prove the accounts drive a
 ```sh
 make deps && make host-test        # host: 290 unit checks + mock e2e (needs g++ 14, cast)
 cartesi build && cartesi hash      # classic template with the state NVRAMs (needs Docker + Cartesi CLI)
-pytest tests/machine -v            # machine tests of the variant in .cartesi/image (cartesi-machine 0.22.0, cast)
+pytest tests/machine -v            # machine tests of the variant in .cartesi/image (cartesi-machine 0.23.0, cast)
 cartesi run --epoch-length 10 --claim-staging-period 0
 
-make seq-deps seq-host seq-test    # sequencer variant: host binary + fold tests (Rust 1.95, libclang, cmake)
+make seq-deps seq-host seq-test    # sequencer variant: host binary + fold tests (Rust 1.99, libclang, cmake)
 make seq-image && cartesi hash     # cartesi build -c cartesi-seq.toml (replaces .cartesi/image)
 make seq-cycle0 seq-kit            # cycle-0 image, then build/qa-tester-seq-devnet-linux-<arch>.tar.gz (docs/sequencer-kit.md)
 pytest tests/machine/test_seq_machine.py tests/sequencer -v
@@ -107,5 +107,5 @@ pytest tests/machine/test_seq_machine.py tests/sequencer -v
   `ledger` ranges concatenated are the native dump format, nothing else is needed.
 - `halt 1` (`reboot`) needs root; as user `dapp` it falls back to exiting (still a halt).
 - ERC-721 / ERC-1155 withdrawals use libcma's vouchers (`safeTransferFrom` from the app contract);
-  there is no emergency builder for them in contracts alpha.10.
+  there is no emergency builder for them in contracts beta.1.
 - Upstream tool limits are listed in [docs/accounts-drive.md](docs/accounts-drive.md#tool-status-alpha11).
